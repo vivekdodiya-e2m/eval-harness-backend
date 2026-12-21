@@ -1,0 +1,31 @@
+name: LLM Evaluation & Quality Gate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install backend dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run CLI unit tests
+        run: pytest tests/test_cli.py -v
+
+      - name: Run LLM evaluation quality gate (threshold 80%)
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: python -m app.cli eval --prompt v3 --model gpt-4.1 --threshold 80
