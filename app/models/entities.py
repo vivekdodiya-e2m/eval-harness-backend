@@ -234,3 +234,15 @@ class AppSettings(Base):
     )
     auto_scroll_chat: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     pass_threshold: Mapped[int] = mapped_column(Integer, nullable=False, default=80)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )

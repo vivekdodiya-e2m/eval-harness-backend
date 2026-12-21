@@ -9,6 +9,7 @@ from app.models.entities import (
     PromptVersion,
     TestCase,
     TestSet,
+    User,
 )
 
 __all__ = [
@@ -22,4 +23,5 @@ __all__ = [
     "PromptVersion",
     "TestCase",
     "TestSet",
+    "User",
 ]

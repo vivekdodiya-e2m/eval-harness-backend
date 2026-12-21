@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     enable_demo_reset: bool = False
     llm_api_key: str = ""
     llm_base_url: str = "https://api.openai.com/v1"
+    auth_secret: str = "dev-insecure-secret-change-in-prod"
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
