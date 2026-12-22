@@ -28,8 +28,8 @@ def _call_openai_compatible(
         for attempt in range(4):
             response = client.post(url, headers=headers, json=payload)
             if response.status_code == 429 and attempt < 3:
-                retry_after = float(response.headers.get("retry-after", 2 * (attempt + 1)))
-                time.sleep(min(retry_after, 10.0))
+                retry_after = float(response.headers.get("retry-after", 5 * (attempt + 1)))
+                time.sleep(min(retry_after, 20.0))
                 continue
             response.raise_for_status()
             data = response.json()

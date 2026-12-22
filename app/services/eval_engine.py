@@ -178,6 +178,9 @@ def run_evaluation_cases(
     for idx, tc in enumerate(cases, start=1):
         if on_progress is not None:
             on_progress(idx - 1, total, results[-1] if results else None)
+        if idx > 1 and model_id.startswith(("qwen/", "openai/gpt-oss-", "meta-llama/")):
+            import time
+            time.sleep(2.1)
         reply = generate_chat_response(tc.question, model_id, prompt_version_id)
 
         try:
