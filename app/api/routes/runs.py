@@ -238,6 +238,20 @@ def execute_run(
             detail=f"Test set '{payload.test_set_id}' does not exist",
         )
 
+    existing_run = db.scalar(
+        select(EvaluationRun)
+        .options(selectinload(EvaluationRun.results))
+        .where(
+            EvaluationRun.model_id == payload.model_id,
+            EvaluationRun.prompt_version_id == payload.prompt_version_id,
+            EvaluationRun.test_set_id == payload.test_set_id,
+        )
+        .order_by(desc(EvaluationRun.timestamp), desc(EvaluationRun.id))
+        .limit(1)
+    )
+    if existing_run is not None:
+        return _run_to_out(existing_run, include_results=True)
+
     tc_stmt = select(TestCase).order_by(TestCase.id)
     if test_set.test_case_ids is not None:
         tc_stmt = tc_stmt.where(TestCase.id.in_(test_set.test_case_ids))
