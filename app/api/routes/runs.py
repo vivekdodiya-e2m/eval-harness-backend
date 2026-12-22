@@ -297,7 +297,48 @@ def execute_run(
 
     now = datetime.now(timezone.utc)
     run_id = _generate_run_id(db, now)
-    case_results = run_evaluation_cases(model.id, prompt.id, case_inputs)
+    def _on_progress(completed: int, total: int, last_case=None) -> None:
+        if not job_id:
+            return
+        cases_list = list(_RUN_PROGRESS.get(job_id, {}).get("cases", []))  # type: ignore[arg-type]
+        if last_case is not None:
+            tc_obj = next((tc for tc in db_cases if tc.id == last_case.test_case_id), None)
+            cases_list.append(
+                {
+                    "testCaseId": last_case.test_case_id,
+                    "question": tc_obj.question if tc_obj else "",
+                    "expectedBehavior": tc_obj.expected_behavior if tc_obj else "",
+                    "response": last_case.response,
+                    "score": last_case.score,
+                    "passed": last_case.passed,
+                }
+            )
+        _RUN_PROGRESS[job_id] = {
+            "completed": completed,
+            "total": total,
+            "remaining": max(0, total - completed),
+            "status": "running",
+            "cases": cases_list,
+        }
+
+    try:
+        case_results = run_evaluation_cases(
+            model.id,
+            prompt.id,
+            case_inputs,
+            on_progress=_on_progress if job_id else None,
+        )
+    except Exception as exc:
+        msg = str(exc)
+        if "429" in msg or "rate limit" in msg.lower():
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Rate limit of external LLM API reached. Please wait a moment and try again.",
+            ) from exc
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"External LLM API error: {msg}",
+        ) from exc
     summary = build_run_summary(
         run_id=run_id,
         timestamp=now,
