@@ -26,9 +26,10 @@ class Settings(BaseSettings):
     llm_base_url: str = "https://api.openai.com/v1"
     openai_api_key: str = ""
     anthropic_api_key: str = ""
-    judge_model: str = "claude-sonnet"
+    groq_api_key: str = ""
+    judge_model: str = "openai/gpt-oss-safeguard-20b"
     judge_api_key: str = ""
-    judge_base_url: str = "https://api.openai.com/v1"
+    judge_base_url: str = "https://api.groq.com/openai/v1"
     auth_secret: str = "dev-insecure-secret-change-in-prod"
 
     model_config = SettingsConfigDict(

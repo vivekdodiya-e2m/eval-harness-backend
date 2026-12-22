@@ -76,6 +76,12 @@ def generate_llm_reply(
             return _call_openai_compatible(settings.llm_base_url, settings.llm_api_key, model, system_prompt, user_message)
         return None
 
+    if model.startswith(("qwen/", "openai/gpt-oss-", "meta-llama/")):
+        api_key = settings.groq_api_key or settings.llm_api_key
+        if not api_key:
+            return None
+        return _call_openai_compatible("https://api.groq.com/openai/v1", api_key, model, system_prompt, user_message)
+
     api_key = settings.openai_api_key or settings.llm_api_key
     if not api_key:
         return None
