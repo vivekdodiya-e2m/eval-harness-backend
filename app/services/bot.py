@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 import re
 
+from app.data.configs import PROMPT_VERSIONS
+from app.services.llm_client import generate_llm_reply
 from app.data.agency import (
     AGENCY_INTRO,
     FAQ_ENTRIES,
@@ -106,6 +108,15 @@ def generate_chat_response(question: str, model_id: str, prompt_version_id: str)
     q = question.strip()
     if not q:
         return BotReply(text="Ask me anything about Northbeam Digital.", behavior="answer")
+
+    prompt_obj = next((p for p in PROMPT_VERSIONS if p["id"] == prompt_version_id), None)
+    system_prompt = prompt_obj["content"] if prompt_obj else "You are a helpful support assistant for Northbeam Digital."
+    try:
+        llm_reply = generate_llm_reply(system_prompt=system_prompt, user_message=q, model=model_id)
+        if llm_reply:
+            return BotReply(text=llm_reply, behavior="answer")
+    except Exception:
+        pass
 
     is_guarded = prompt_version_id != "v1"
 
