@@ -28,8 +28,15 @@ from app.services.eval_engine import (
     run_evaluation_cases,
 )
 
+from app.services.llm_client import get_api_call_stats
+
 router = APIRouter(prefix="/runs", tags=["runs"])
 _RUN_PROGRESS: dict[str, dict[str, object]] = {}
+
+
+@router.get("/api-usage")
+def get_api_usage() -> dict[str, dict[str, int]]:
+    return get_api_call_stats()
 
 
 @router.get("/progress/{job_id}")

@@ -1,7 +1,35 @@
+import threading
 import time
 import httpx
 
 from app.core.config import get_settings
+
+_USAGE_LOCK = threading.Lock()
+_API_CALL_TIMESTAMPS: dict[str, list[float]] = {}
+
+
+def _record_api_call(model: str) -> None:
+    now = time.time()
+    cutoff = now - 3600
+    with _USAGE_LOCK:
+        stamps = [t for t in _API_CALL_TIMESTAMPS.get(model, []) if t >= cutoff]
+        stamps.append(now)
+        _API_CALL_TIMESTAMPS[model] = stamps
+
+
+def get_api_call_stats() -> dict[str, dict[str, int]]:
+    now = time.time()
+    with _USAGE_LOCK:
+        stats: dict[str, dict[str, int]] = {}
+        for model, stamps in list(_API_CALL_TIMESTAMPS.items()):
+            valid = [t for t in stamps if t >= now - 3600]
+            _API_CALL_TIMESTAMPS[model] = valid
+            stats[model] = {
+                "last1m": sum(1 for t in valid if t >= now - 60),
+                "last10m": sum(1 for t in valid if t >= now - 600),
+                "last60m": len(valid),
+            }
+        return stats
 
 
 def _call_openai_compatible(
@@ -87,6 +115,7 @@ def generate_llm_reply(
         api_key = settings.groq_api_key or settings.llm_api_key
         if not api_key:
             return None
+        _record_api_call(model)
         return _call_openai_compatible("https://api.groq.com/openai/v1", api_key, model, system_prompt, user_message)
 
     api_key = settings.openai_api_key or settings.llm_api_key
