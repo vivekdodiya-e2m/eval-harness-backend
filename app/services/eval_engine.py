@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 import re
-from typing import Sequence
+from typing import Callable, Sequence
 
 from app.services.bot import generate_chat_response
 from app.services.judge import evaluate_with_llm_judge
@@ -168,12 +168,16 @@ def run_evaluation_cases(
     model_id: str,
     prompt_version_id: str,
     cases: Sequence[TestCaseInput],
+    on_progress: Callable[[int, int], None] | None = None,
 ) -> list[CaseResultData]:
-    """Run the deterministic evaluation for the supplied test cases."""
+    """Run the evaluation for the supplied test cases."""
     cfg = _get_score_config(model_id, prompt_version_id)
     results: list[CaseResultData] = []
+    total = len(cases)
 
-    for tc in cases:
+    for idx, tc in enumerate(cases, start=1):
+        if on_progress is not None:
+            on_progress(idx - 1, total)
         reply = generate_chat_response(tc.question, model_id, prompt_version_id)
 
         try:

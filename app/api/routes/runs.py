@@ -29,6 +29,12 @@ from app.services.eval_engine import (
 )
 
 router = APIRouter(prefix="/runs", tags=["runs"])
+_RUN_PROGRESS: dict[str, dict[str, int | str]] = {}
+
+
+@router.get("/progress/{job_id}")
+def get_run_progress(job_id: str) -> dict[str, int | str]:
+    return _RUN_PROGRESS.get(job_id, {"completed": 0, "total": 0, "remaining": 0, "status": "pending"})
 
 
 def _generate_run_id(db: Session, now: datetime) -> str:
@@ -215,7 +221,9 @@ def get_run(run_id: str, db: Session = Depends(get_db)) -> EvaluationRunOut:
 
 @router.post("", response_model=EvaluationRunOut, status_code=status.HTTP_201_CREATED)
 def execute_run(
-    payload: EvaluationRunCreate, db: Session = Depends(get_db)
+    payload: EvaluationRunCreate,
+    job_id: str | None = Query(default=None, alias="jobId"),
+    db: Session = Depends(get_db),
 ) -> EvaluationRunOut:
     model = db.get(ModelRecord, payload.model_id)
     if model is None:
