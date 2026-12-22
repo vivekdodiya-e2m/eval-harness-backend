@@ -169,8 +169,9 @@ def run_evaluation_cases(
     prompt_version_id: str,
     cases: Sequence[TestCaseInput],
     on_progress: Callable[[int, int, CaseResultData | None], None] | None = None,
+    cached_results: dict[str, CaseResultData] | None = None,
 ) -> list[CaseResultData]:
-    """Run the evaluation for the supplied test cases."""
+    """Run the evaluation for the supplied test cases, reusing cached results when available."""
     cfg = _get_score_config(model_id, prompt_version_id)
     results: list[CaseResultData] = []
     total = len(cases)
@@ -178,6 +179,9 @@ def run_evaluation_cases(
     for idx, tc in enumerate(cases, start=1):
         if on_progress is not None:
             on_progress(idx - 1, total, results[-1] if results else None)
+        if cached_results and tc.id in cached_results:
+            results.append(cached_results[tc.id])
+            continue
         if idx > 1 and model_id.startswith(("qwen/", "openai/gpt-oss-", "meta-llama/")):
             import time
             time.sleep(2.1)

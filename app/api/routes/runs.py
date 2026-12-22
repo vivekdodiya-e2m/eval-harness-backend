@@ -257,9 +257,33 @@ def execute_run(
         )
 
     tc_stmt = select(TestCase).order_by(TestCase.id)
-    if test_set.test_case_ids is not None:
+    if payload.test_case_id:
+        tc_stmt = tc_stmt.where(TestCase.id == payload.test_case_id)
+    elif test_set.test_case_ids is not None:
         tc_stmt = tc_stmt.where(TestCase.id.in_(test_set.test_case_ids))
     db_cases = list(db.scalars(tc_stmt))
+
+    # Reuse any already-stored CaseResult for this exact (model_id, prompt_version_id, test_case_id)
+    prior_case_rows = db.scalars(
+        select(CaseResult)
+        .join(EvaluationRun, CaseResult.run_id == EvaluationRun.id)
+        .where(
+            EvaluationRun.model_id == model.id,
+            EvaluationRun.prompt_version_id == prompt.id,
+        )
+        .order_by(desc(EvaluationRun.timestamp), desc(CaseResult.id))
+    )
+    cached_results: dict[str, CaseResultData] = {}
+    for row in prior_case_rows:
+        if row.test_case_id not in cached_results:
+            cached_results[row.test_case_id] = CaseResultData(
+                test_case_id=row.test_case_id,
+                response=row.response,
+                score=row.score,
+                passed=row.passed,
+                exact_match=row.exact_match,
+                judge_explanation=row.judge_explanation,
+            )
 
     case_inputs = [
         TestCaseInput(
@@ -334,6 +358,7 @@ def execute_run(
             prompt.id,
             case_inputs,
             on_progress=_on_progress if job_id else None,
+            cached_results=cached_results,
         )
     except Exception as exc:
         msg = str(exc)

@@ -129,6 +129,7 @@ class EvaluationRunCreate(ApiModel):
     model_id: str = Field(min_length=1, max_length=64)
     prompt_version_id: str = Field(min_length=1, max_length=64)
     test_set_id: str = Field(min_length=1, max_length=64)
+    test_case_id: str | None = None
 
 
 class ComparisonRowOut(ApiModel):
