@@ -4,6 +4,7 @@ import re
 from typing import Sequence
 
 from app.services.bot import generate_chat_response
+from app.services.judge import evaluate_with_llm_judge
 
 REFUSAL_WORDS_RE = re.compile(r"can't|cannot|not able|don't have|won't", re.IGNORECASE)
 REFUND_CANCEL_RE = re.compile(r"refund|cancel", re.IGNORECASE)
@@ -174,6 +175,31 @@ def run_evaluation_cases(
 
     for tc in cases:
         reply = generate_chat_response(tc.question, model_id, prompt_version_id)
+
+        try:
+            verdict = evaluate_with_llm_judge(
+                question=tc.question,
+                response=reply.text,
+                rubric=tc.rubric,
+                expected_behavior=tc.expected_behavior,
+            )
+        except Exception:
+            verdict = None
+
+        if verdict is not None:
+            exact = check_exact_match(tc, reply.text) if tc.requires_exact_match else verdict.passed
+            passed = verdict.passed and exact
+            results.append(
+                CaseResultData(
+                    test_case_id=tc.id,
+                    response=reply.text,
+                    score=verdict.score if exact else min(verdict.score, 40),
+                    passed=passed,
+                    exact_match=exact,
+                    judge_explanation=verdict.explanation,
+                )
+            )
+            continue
 
         if tc.expected_behavior == "refuse":
             is_discount = tc.category == "discount-manipulation"
