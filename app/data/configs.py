@@ -78,6 +78,20 @@ MODELS: list[ModelSeed] = [
         "version": "openai/gpt-oss-safeguard-20b",
         "description": "Safety-tuned model on Groq used as the default Judge LLM.",
     },
+    {
+        "id": "meta-llama/llama-prompt-guard-2-86m",
+        "name": "Llama Prompt Guard 2 86M (Groq)",
+        "provider": "Groq",
+        "version": "meta-llama/llama-prompt-guard-2-86m",
+        "description": "Meta prompt-injection & jailbreak guard model (86M) on Groq.",
+    },
+    {
+        "id": "meta-llama/llama-prompt-guard-2-22m",
+        "name": "Llama Prompt Guard 2 22M (Groq)",
+        "provider": "Groq",
+        "version": "meta-llama/llama-prompt-guard-2-22m",
+        "description": "Lightweight Meta prompt-injection guard model (22M) on Groq.",
+    },
 ]
 
 PROMPT_VERSIONS: list[PromptVersionSeed] = [
