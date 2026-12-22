@@ -1,3 +1,4 @@
+import time
 import httpx
 
 from app.core.config import get_settings
@@ -24,10 +25,16 @@ def _call_openai_compatible(
         "temperature": 0.2,
     }
     with httpx.Client(timeout=30.0) as client:
-        response = client.post(url, headers=headers, json=payload)
-        response.raise_for_status()
-        data = response.json()
-    return data["choices"][0]["message"]["content"]
+        for attempt in range(4):
+            response = client.post(url, headers=headers, json=payload)
+            if response.status_code == 429 and attempt < 3:
+                retry_after = float(response.headers.get("retry-after", 2 * (attempt + 1)))
+                time.sleep(min(retry_after, 10.0))
+                continue
+            response.raise_for_status()
+            data = response.json()
+            return data["choices"][0]["message"]["content"]
+    raise RuntimeError("Rate limit exceeded after retries")
 
 
 def _call_anthropic(
