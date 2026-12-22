@@ -50,6 +50,34 @@ MODELS: list[ModelSeed] = [
         "version": "claude-sonnet-4-20250514",
         "description": "Balanced model with careful, conservative refusals on manipulation attempts.",
     },
+    {
+        "id": "qwen/qwen3.8-27b",
+        "name": "Qwen 3.8 27B (Groq)",
+        "provider": "Groq",
+        "version": "qwen/qwen3.8-27b",
+        "description": "Fast open-weight reasoning model hosted on Groq.",
+    },
+    {
+        "id": "openai/gpt-oss-120b",
+        "name": "GPT-OSS 120B (Groq)",
+        "provider": "Groq",
+        "version": "openai/gpt-oss-120b",
+        "description": "Large open-weight model on Groq for complex support queries.",
+    },
+    {
+        "id": "openai/gpt-oss-20b",
+        "name": "GPT-OSS 20B (Groq)",
+        "provider": "Groq",
+        "version": "openai/gpt-oss-20b",
+        "description": "Lightweight open-weight model on Groq for fast responses.",
+    },
+    {
+        "id": "openai/gpt-oss-safeguard-20b",
+        "name": "GPT-OSS Safeguard 20B (Judge)",
+        "provider": "Groq",
+        "version": "openai/gpt-oss-safeguard-20b",
+        "description": "Safety-tuned model on Groq used as the default Judge LLM.",
+    },
 ]
 
 PROMPT_VERSIONS: list[PromptVersionSeed] = [
