@@ -3,22 +3,16 @@ import httpx
 from app.core.config import get_settings
 
 
-def generate_llm_reply(
+def _call_openai_compatible(
+    base_url: str,
+    api_key: str,
+    model: str,
     system_prompt: str,
     user_message: str,
-    model: str = "gpt-4.1-mini",
-) -> str | None:
-    """Call an OpenAI-compatible chat completions endpoint if LLM_API_KEY is set.
-
-    Returns None when no API key is configured so callers fall back to deterministic mode.
-    """
-    settings = get_settings()
-    if not settings.llm_api_key:
-        return None
-
-    url = f"{settings.llm_base_url.rstrip('/')}/chat/completions"
+) -> str:
+    url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {
-        "Authorization": f"Bearer {settings.llm_api_key}",
+        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
     payload = {
@@ -34,3 +28,55 @@ def generate_llm_reply(
         response.raise_for_status()
         data = response.json()
     return data["choices"][0]["message"]["content"]
+
+
+def _call_anthropic(
+    api_key: str,
+    model: str,
+    system_prompt: str,
+    user_message: str,
+) -> str:
+    url = "https://api.anthropic.com/v1/messages"
+    headers = {
+        "x-api-key": api_key,
+        "anthropic-version": "2023-06-01",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "model": model,
+        "max_tokens": 1024,
+        "system": system_prompt,
+        "messages": [{"role": "user", "content": user_message}],
+        "temperature": 0.2,
+    }
+    with httpx.Client(timeout=30.0) as client:
+        response = client.post(url, headers=headers, json=payload)
+        response.raise_for_status()
+        data = response.json()
+    return data["content"][0]["text"]
+
+
+def generate_llm_reply(
+    system_prompt: str,
+    user_message: str,
+    model: str = "gpt-4.1-mini",
+) -> str | None:
+    """Route chat completions to the appropriate provider based on model ID.
+
+    - claude-* -> Anthropic Messages API (if ANTHROPIC_API_KEY is set), else OpenAI-compatible fallback
+    - gpt-*    -> OpenAI Chat Completions API (OPENAI_API_KEY or LLM_API_KEY)
+    Returns None when no matching API key is configured.
+    """
+    settings = get_settings()
+
+    if model.startswith("claude-"):
+        if settings.anthropic_api_key:
+            return _call_anthropic(settings.anthropic_api_key, model, system_prompt, user_message)
+        if settings.llm_api_key:
+            return _call_openai_compatible(settings.llm_base_url, settings.llm_api_key, model, system_prompt, user_message)
+        return None
+
+    api_key = settings.openai_api_key or settings.llm_api_key
+    if not api_key:
+        return None
+    return _call_openai_compatible(settings.llm_base_url, api_key, model, system_prompt, user_message)

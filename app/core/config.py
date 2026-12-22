@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     enable_demo_reset: bool = False
     llm_api_key: str = ""
     llm_base_url: str = "https://api.openai.com/v1"
+    openai_api_key: str = ""
+    anthropic_api_key: str = ""
+    judge_model: str = "claude-sonnet"
+    judge_api_key: str = ""
+    judge_base_url: str = "https://api.openai.com/v1"
     auth_secret: str = "dev-insecure-secret-change-in-prod"
 
     model_config = SettingsConfigDict(
