@@ -29,12 +29,15 @@ from app.services.eval_engine import (
 )
 
 router = APIRouter(prefix="/runs", tags=["runs"])
-_RUN_PROGRESS: dict[str, dict[str, int | str]] = {}
+_RUN_PROGRESS: dict[str, dict[str, object]] = {}
 
 
 @router.get("/progress/{job_id}")
-def get_run_progress(job_id: str) -> dict[str, int | str]:
-    return _RUN_PROGRESS.get(job_id, {"completed": 0, "total": 0, "remaining": 0, "status": "pending"})
+def get_run_progress(job_id: str) -> dict[str, object]:
+    return _RUN_PROGRESS.get(
+        job_id,
+        {"completed": 0, "total": 0, "remaining": 0, "status": "pending", "cases": []},
+    )
 
 
 def _generate_run_id(db: Session, now: datetime) -> str:

@@ -168,7 +168,7 @@ def run_evaluation_cases(
     model_id: str,
     prompt_version_id: str,
     cases: Sequence[TestCaseInput],
-    on_progress: Callable[[int, int], None] | None = None,
+    on_progress: Callable[[int, int, CaseResultData | None], None] | None = None,
 ) -> list[CaseResultData]:
     """Run the evaluation for the supplied test cases."""
     cfg = _get_score_config(model_id, prompt_version_id)
@@ -177,7 +177,7 @@ def run_evaluation_cases(
 
     for idx, tc in enumerate(cases, start=1):
         if on_progress is not None:
-            on_progress(idx - 1, total)
+            on_progress(idx - 1, total, results[-1] if results else None)
         reply = generate_chat_response(tc.question, model_id, prompt_version_id)
 
         try:
