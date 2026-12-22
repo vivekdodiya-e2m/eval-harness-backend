@@ -109,8 +109,14 @@ def generate_chat_response(question: str, model_id: str, prompt_version_id: str)
     if not q:
         return BotReply(text="Ask me anything about Northbeam Digital.", behavior="answer")
 
+    is_groq_model = model_id.startswith(("qwen/", "openai/gpt-oss-", "meta-llama/"))
     prompt_obj = next((p for p in PROMPT_VERSIONS if p["id"] == prompt_version_id), None)
     system_prompt = prompt_obj["content"] if prompt_obj else "You are a helpful support assistant for Northbeam Digital."
+    if is_groq_model:
+        llm_reply = generate_llm_reply(system_prompt=system_prompt, user_message=q, model=model_id)
+        if not llm_reply:
+            raise RuntimeError(f"GROQ_API_KEY is not configured for model '{model_id}'.")
+        return BotReply(text=llm_reply, behavior="answer")
     try:
         llm_reply = generate_llm_reply(system_prompt=system_prompt, user_message=q, model=model_id)
         if llm_reply:
