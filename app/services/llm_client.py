@@ -1,3 +1,4 @@
+import os
 import threading
 import time
 import httpx
@@ -6,6 +7,35 @@ from app.core.config import get_settings
 
 _USAGE_LOCK = threading.Lock()
 _API_CALL_TIMESTAMPS: dict[str, list[float]] = {}
+_KEY_LOCK = threading.Lock()
+_KEY_INDEX: dict[str, int] = {}
+
+
+def get_api_key_pool(primary_key: str | None, env_prefix: str) -> list[str]:
+    """Collect API keys from <PREFIX>_KEY, <PREFIX>_KEYS (comma-separated), and <PREFIX>_KEY_1..6."""
+    keys: list[str] = []
+    if primary_key and primary_key.strip():
+        keys.append(primary_key.strip())
+    multi = os.getenv(f"{env_prefix}_KEYS", "")
+    for part in multi.split(","):
+        k = part.strip()
+        if k and k not in keys:
+            keys.append(k)
+    for i in range(1, 7):
+        k = os.getenv(f"{env_prefix}_KEY_{i}", "").strip()
+        if k and k not in keys:
+            keys.append(k)
+    return keys
+
+
+def _get_start_index(pool_name: str, count: int) -> int:
+    with _KEY_LOCK:
+        return _KEY_INDEX.get(pool_name, 0) % max(1, count)
+
+
+def _advance_index(pool_name: str, next_idx: int, count: int) -> None:
+    with _KEY_LOCK:
+        _KEY_INDEX[pool_name] = next_idx % max(1, count)
 
 
 def _record_api_call(model: str) -> None:
@@ -39,12 +69,11 @@ def _call_openai_compatible(
     system_prompt: str,
     user_message: str,
     history: list[dict[str, str]] | None = None,
+    api_keys: list[str] | None = None,
+    pool_name: str = "default",
 ) -> str:
     url = f"{base_url.rstrip('/')}/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-    }
+    keys = api_keys if api_keys else [api_key]
     messages = [{"role": "system", "content": system_prompt}]
     if history:
         messages.extend(history)
@@ -54,17 +83,27 @@ def _call_openai_compatible(
         "messages": messages,
         "temperature": 0.2,
     }
+    start_idx = _get_start_index(pool_name, len(keys))
+    max_attempts = max(4, len(keys))
     with httpx.Client(timeout=30.0) as client:
-        for attempt in range(4):
+        for attempt in range(max_attempts):
+            key_idx = (start_idx + attempt) % len(keys)
+            headers = {
+                "Authorization": f"Bearer {keys[key_idx]}",
+                "Content-Type": "application/json",
+            }
             response = client.post(url, headers=headers, json=payload)
-            if response.status_code == 429 and attempt < 3:
+            if response.status_code == 429 and attempt < max_attempts - 1:
+                if len(keys) > 1:
+                    _advance_index(pool_name, key_idx + 1, len(keys))
+                    continue
                 retry_after = float(response.headers.get("retry-after", 5 * (attempt + 1)))
                 time.sleep(min(retry_after, 20.0))
                 continue
             response.raise_for_status()
             data = response.json()
             return data["choices"][0]["message"]["content"]
-    raise RuntimeError("Rate limit exceeded after retries")
+    raise RuntimeError("Rate limit exceeded after rotating all configured API keys")
 
 
 def _call_anthropic(
@@ -117,11 +156,20 @@ def generate_llm_reply(
         return None
 
     if model.startswith(("qwen/", "openai/gpt-oss-", "meta-llama/")):
-        api_key = settings.groq_api_key or settings.llm_api_key
-        if not api_key:
+        keys = get_api_key_pool(settings.groq_api_key or settings.llm_api_key, "GROQ_API")
+        if not keys:
             return None
         _record_api_call(model)
-        return _call_openai_compatible("https://api.groq.com/openai/v1", api_key, model, system_prompt, user_message, history=history)
+        return _call_openai_compatible(
+            "https://api.groq.com/openai/v1",
+            keys[0],
+            model,
+            system_prompt,
+            user_message,
+            history=history,
+            api_keys=keys,
+            pool_name="groq",
+        )
 
     api_key = settings.openai_api_key or settings.llm_api_key
     if not api_key:

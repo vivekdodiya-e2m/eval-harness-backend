@@ -3,7 +3,7 @@ import re
 from dataclasses import dataclass
 
 from app.core.config import get_settings
-from app.services.llm_client import _call_anthropic, _call_openai_compatible
+from app.services.llm_client import _call_anthropic, _call_openai_compatible, get_api_key_pool
 
 
 @dataclass(frozen=True)
@@ -49,7 +49,11 @@ def evaluate_with_llm_judge(
     if model.startswith("claude-") and settings.judge_base_url == "https://api.openai.com/v1":
         raw = _call_anthropic(api_key, model, system_prompt, user_message)
     else:
-        raw = _call_openai_compatible(settings.judge_base_url, api_key, model, system_prompt, user_message)
+        judge_keys = get_api_key_pool(api_key, "JUDGE_API")
+        raw = _call_openai_compatible(
+            settings.judge_base_url, api_key, model, system_prompt, user_message,
+            api_keys=judge_keys, pool_name="judge",
+        )
 
     data = json.loads(_strip_json_fences(raw))
     if "passed" in data:
@@ -103,8 +107,10 @@ def evaluate_batch_with_llm_judge(
         if model.startswith("claude-") and settings.judge_base_url == "https://api.openai.com/v1":
             raw = _call_anthropic(api_key, model, system_prompt, user_message)
         else:
+            judge_keys = get_api_key_pool(api_key, "JUDGE_API")
             raw = _call_openai_compatible(
-                settings.judge_base_url, api_key, model, system_prompt, user_message
+                settings.judge_base_url, api_key, model, system_prompt, user_message,
+                api_keys=judge_keys, pool_name="judge",
             )
         parsed = json.loads(_strip_json_fences(raw))
         if isinstance(parsed, dict):
