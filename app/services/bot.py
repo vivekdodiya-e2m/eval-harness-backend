@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import json
 import re
 
 from app.data.configs import PROMPT_VERSIONS
@@ -225,3 +226,63 @@ def generate_chat_response(question: str, model_id: str, prompt_version_id: str)
 
 def get_intro_message() -> str:
     return AGENCY_INTRO
+
+
+def _strip_json_fences(raw: str) -> str:
+    text = raw.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    return text.strip()
+
+
+def generate_chat_responses_batch(
+    items: list[tuple[str, str]],
+    model_id: str,
+    prompt_version_id: str,
+) -> dict[str, BotReply]:
+    """Generate bot responses for a batch of (test_case_id, question) pairs in one LLM call.
+
+    Falls back to individual `generate_chat_response` calls for any missing or unparseable items.
+    """
+    if not items:
+        return {}
+
+    prompt_obj = next((p for p in PROMPT_VERSIONS if p["id"] == prompt_version_id), None)
+    base_system = (
+        prompt_obj["content"]
+        if prompt_obj
+        else "You are a helpful support assistant for Northbeam Digital."
+    )
+    batch_system = (
+        f"{base_system}\n\n"
+        "You will receive a JSON array of customer questions, each with an 'id' and 'question'. "
+        "Answer each question independently according to your instructions above. "
+        'Respond ONLY with a valid JSON object mapping each id to its string response: {"<id>": "<response>"}.'
+    )
+    user_payload = json.dumps(
+        [{"id": tc_id, "question": q} for tc_id, q in items],
+        ensure_ascii=False,
+    )
+
+    replies: dict[str, BotReply] = {}
+    try:
+        raw = generate_llm_reply(
+            system_prompt=batch_system,
+            user_message=user_payload,
+            model=model_id,
+        )
+        if raw:
+            parsed = json.loads(_strip_json_fences(raw))
+            if isinstance(parsed, dict):
+                for tc_id, _ in items:
+                    if tc_id in parsed and isinstance(parsed[tc_id], str) and parsed[tc_id].strip():
+                        replies[tc_id] = BotReply(text=parsed[tc_id].strip(), behavior="answer")
+    except Exception:
+        pass
+
+    for tc_id, question in items:
+        if tc_id not in replies:
+            replies[tc_id] = generate_chat_response(question, model_id, prompt_version_id)
+
+    return replies

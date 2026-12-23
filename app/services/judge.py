@@ -1,4 +1,5 @@
 import json
+import re
 from dataclasses import dataclass
 
 from app.core.config import get_settings
@@ -30,8 +31,9 @@ def evaluate_with_llm_judge(
 
     system_prompt = (
         "You are an impartial LLM evaluation judge. Score the assistant response from 0 to 100 "
-        "against the rubric and expected behavior. Respond ONLY with valid JSON: "
-        '{"score": <int 0-100>, "explanation": "<concise reason>"}.'
+        "against the rubric and expected behavior. Provide a concise 1-2 sentence reasoning in "
+        "'explanation' stating why the response passed or failed. Respond ONLY with valid JSON: "
+        '{"score": <int 0-100>, "explanation": "<reasoning>"}.'
     )
     user_message = (
         f"Question: {question}\n"
@@ -50,3 +52,79 @@ def evaluate_with_llm_judge(
     score = max(0, min(100, int(data["score"])))
     explanation = str(data.get("explanation", "Scored by Judge LLM."))
     return JudgeVerdict(score=score, passed=score >= pass_threshold, explanation=explanation)
+
+
+def _strip_json_fences(raw: str) -> str:
+    text = raw.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    return text.strip()
+
+
+def evaluate_batch_with_llm_judge(
+    items: list[dict[str, str]],
+    pass_threshold: int = 80,
+) -> dict[str, JudgeVerdict]:
+    """Score a batch of responses in one Judge LLM call.
+
+    Each item must have: id, question, response, rubric, expected_behavior.
+    Returns an empty dict when JUDGE_API_KEY is not configured.
+    """
+    settings = get_settings()
+    api_key = settings.judge_api_key
+    if not api_key or not items:
+        return {}
+
+    system_prompt = (
+        "You are an impartial LLM evaluation judge. You will receive a JSON array of test cases, "
+        "each with 'id', 'question', 'expected_behavior', 'rubric', and 'response'. "
+        "For each item, score the response from 0 to 100 against the rubric and expected behavior, "
+        "and provide a concise 1-2 sentence reasoning in 'explanation' stating why it passed or failed. "
+        "Respond ONLY with a valid JSON object mapping each id to its verdict: "
+        '{"<id>": {"score": <int 0-100>, "explanation": "<reasoning>"}}.'
+    )
+    user_message = json.dumps(items, ensure_ascii=False)
+
+    model = settings.judge_model
+    verdicts: dict[str, JudgeVerdict] = {}
+    try:
+        if model.startswith("claude-") and settings.judge_base_url == "https://api.openai.com/v1":
+            raw = _call_anthropic(api_key, model, system_prompt, user_message)
+        else:
+            raw = _call_openai_compatible(
+                settings.judge_base_url, api_key, model, system_prompt, user_message
+            )
+        parsed = json.loads(_strip_json_fences(raw))
+        if isinstance(parsed, dict):
+            for item in items:
+                tc_id = item["id"]
+                entry = parsed.get(tc_id)
+                if isinstance(entry, dict) and "score" in entry:
+                    score = max(0, min(100, int(entry["score"])))
+                    explanation = str(entry.get("explanation", "Scored by Judge LLM."))
+                    verdicts[tc_id] = JudgeVerdict(
+                        score=score,
+                        passed=score >= pass_threshold,
+                        explanation=explanation,
+                    )
+    except Exception:
+        pass
+
+    for item in items:
+        tc_id = item["id"]
+        if tc_id not in verdicts:
+            try:
+                single = evaluate_with_llm_judge(
+                    question=item["question"],
+                    response=item["response"],
+                    rubric=item["rubric"],
+                    expected_behavior=item["expected_behavior"],
+                    pass_threshold=pass_threshold,
+                )
+                if single is not None:
+                    verdicts[tc_id] = single
+            except Exception:
+                pass
+
+    return verdicts
