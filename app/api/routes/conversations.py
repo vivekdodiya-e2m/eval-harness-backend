@@ -161,6 +161,7 @@ def send_message(
     db.add(assistant_msg)
     db.commit()
 
+    db.expire(conv, ["messages"])
     refreshed = _load_conversation(db, conv.id)
     return ChatTurnOut(
         user_message=ChatMessageOut.model_validate(user_msg),

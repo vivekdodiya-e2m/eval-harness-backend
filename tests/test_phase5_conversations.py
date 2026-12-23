@@ -78,6 +78,36 @@ def test_conversation_lifecycle_and_prompt_switching(client: TestClient) -> None
     assert client.get(f"/api/v1/conversations/{conv_id}").status_code == 404
 
 
+def test_send_message_returns_latest_messages_with_non_expiring_session(
+    client: TestClient, db_session
+) -> None:
+    db_session.expire_on_commit = False
+
+    conv = client.post(
+        "/api/v1/conversations",
+        json={"modelId": "gpt-4.1", "promptVersionId": "v3"},
+    ).json()
+    conv_id = conv["id"]
+
+    first_res = client.post(
+        f"/api/v1/conversations/{conv_id}/messages",
+        json={"content": "First question", "modelId": "gpt-4.1", "promptVersionId": "v3"},
+    )
+    assert first_res.status_code == 201
+    first = first_res.json()
+    assert len(first["conversation"]["messages"]) == 2
+    assert first["conversation"]["messages"][-1]["id"] == first["assistantMessage"]["id"]
+
+    second_res = client.post(
+        f"/api/v1/conversations/{conv_id}/messages",
+        json={"content": "Second question", "modelId": "gpt-4.1", "promptVersionId": "v3"},
+    )
+    assert second_res.status_code == 201
+    second = second_res.json()
+    assert len(second["conversation"]["messages"]) == 4
+    assert second["conversation"]["messages"][-1]["id"] == second["assistantMessage"]["id"]
+
+
 def test_conversation_validation_and_404s(client: TestClient) -> None:
     assert (
         client.post("/api/v1/conversations", json={"modelId": "invalid"}).status_code
