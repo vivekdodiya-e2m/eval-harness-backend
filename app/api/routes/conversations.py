@@ -129,7 +129,19 @@ def send_message(
         content=content,
         timestamp=user_ts,
     )
-    reply = generate_chat_response(content, model_id, prompt_id)
+    try:
+        reply = generate_chat_response(content, model_id, prompt_id)
+    except Exception as exc:
+        msg = str(exc)
+        if "429" in msg or "rate limit" in msg.lower():
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Rate limit reached for model '{model_id}'. Please wait a moment and try again.",
+            ) from exc
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"AI Bot error for model '{model_id}': {msg}",
+        ) from exc
     assistant_msg = ChatMessage(
         id=f"m-{uuid4().hex[:12]}",
         conversation_id=conv.id,
