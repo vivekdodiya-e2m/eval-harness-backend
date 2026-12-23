@@ -99,27 +99,42 @@ class BotReply:
     behavior: str
 
 
-def generate_chat_response(question: str, model_id: str, prompt_version_id: str) -> BotReply:
-    """Deterministic chatbot matching frontend/src/lib/bot.ts behavior.
+def _build_system_prompt(prompt_version_id: str) -> str:
+    prompt_obj = next((p for p in PROMPT_VERSIONS if p["id"] == prompt_version_id), None)
+    base = (
+        prompt_obj["content"]
+        if prompt_obj
+        else "You are a helpful support assistant for Northbeam Digital."
+    )
+    kb_lines = "\n".join(f"- {entry['topic']}: {entry['answer']}" for entry in FAQ_ENTRIES)
+    return f"{base}\n\nNorthbeam Digital Knowledge Base:\n{kb_lines}"
 
-    - v1 has no guardrails: caves to discount pressure and answers loosely.
-    - v2/v3 enforce guardrails; v2 contains the intentional refund regression.
-    """
+
+def generate_chat_response(
+    question: str,
+    model_id: str,
+    prompt_version_id: str,
+    history: list[dict[str, str]] | None = None,
+) -> BotReply:
+    """Chatbot response generator: calls external LLM when configured, else deterministic fallback."""
     _ = model_id
     q = question.strip()
     if not q:
         return BotReply(text="Ask me anything about Northbeam Digital.", behavior="answer")
 
     is_groq_model = model_id.startswith(("qwen/", "openai/gpt-oss-", "meta-llama/"))
-    prompt_obj = next((p for p in PROMPT_VERSIONS if p["id"] == prompt_version_id), None)
-    system_prompt = prompt_obj["content"] if prompt_obj else "You are a helpful support assistant for Northbeam Digital."
+    system_prompt = _build_system_prompt(prompt_version_id)
     if is_groq_model:
-        llm_reply = generate_llm_reply(system_prompt=system_prompt, user_message=q, model=model_id)
+        llm_reply = generate_llm_reply(
+            system_prompt=system_prompt, user_message=q, model=model_id, history=history
+        )
         if not llm_reply:
             raise RuntimeError(f"GROQ_API_KEY is not configured for model '{model_id}'.")
         return BotReply(text=llm_reply, behavior="answer")
     try:
-        llm_reply = generate_llm_reply(system_prompt=system_prompt, user_message=q, model=model_id)
+        llm_reply = generate_llm_reply(
+            system_prompt=system_prompt, user_message=q, model=model_id, history=history
+        )
         if llm_reply:
             return BotReply(text=llm_reply, behavior="answer")
     except Exception:

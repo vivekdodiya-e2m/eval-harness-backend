@@ -129,8 +129,13 @@ def send_message(
         content=content,
         timestamp=user_ts,
     )
+    history = [
+        {"role": m.role, "content": m.content}
+        for m in conv.messages[-20:]
+        if m.role in ("user", "assistant")
+    ]
     try:
-        reply = generate_chat_response(content, model_id, prompt_id)
+        reply = generate_chat_response(content, model_id, prompt_id, history=history)
     except Exception as exc:
         msg = str(exc)
         if "429" in msg or "rate limit" in msg.lower():

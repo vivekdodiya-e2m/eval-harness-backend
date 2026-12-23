@@ -38,18 +38,20 @@ def _call_openai_compatible(
     model: str,
     system_prompt: str,
     user_message: str,
+    history: list[dict[str, str]] | None = None,
 ) -> str:
     url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
+    messages = [{"role": "system", "content": system_prompt}]
+    if history:
+        messages.extend(history)
+    messages.append({"role": "user", "content": user_message})
     payload = {
         "model": model,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_message},
-        ],
+        "messages": messages,
         "temperature": 0.2,
     }
     with httpx.Client(timeout=30.0) as client:
@@ -70,6 +72,7 @@ def _call_anthropic(
     model: str,
     system_prompt: str,
     user_message: str,
+    history: list[dict[str, str]] | None = None,
 ) -> str:
     url = "https://api.anthropic.com/v1/messages"
     headers = {
@@ -77,11 +80,12 @@ def _call_anthropic(
         "anthropic-version": "2023-06-01",
         "Content-Type": "application/json",
     }
+    messages = [*(history or []), {"role": "user", "content": user_message}]
     payload = {
         "model": model,
         "max_tokens": 1024,
         "system": system_prompt,
-        "messages": [{"role": "user", "content": user_message}],
+        "messages": messages,
         "temperature": 0.2,
     }
     with httpx.Client(timeout=30.0) as client:
@@ -95,6 +99,7 @@ def generate_llm_reply(
     system_prompt: str,
     user_message: str,
     model: str = "gpt-4.1-mini",
+    history: list[dict[str, str]] | None = None,
 ) -> str | None:
     """Route chat completions to the appropriate provider based on model ID.
 
@@ -106,9 +111,9 @@ def generate_llm_reply(
 
     if model.startswith("claude-"):
         if settings.anthropic_api_key:
-            return _call_anthropic(settings.anthropic_api_key, model, system_prompt, user_message)
+            return _call_anthropic(settings.anthropic_api_key, model, system_prompt, user_message, history=history)
         if settings.llm_api_key:
-            return _call_openai_compatible(settings.llm_base_url, settings.llm_api_key, model, system_prompt, user_message)
+            return _call_openai_compatible(settings.llm_base_url, settings.llm_api_key, model, system_prompt, user_message, history=history)
         return None
 
     if model.startswith(("qwen/", "openai/gpt-oss-", "meta-llama/")):
@@ -116,7 +121,7 @@ def generate_llm_reply(
         if not api_key:
             return None
         _record_api_call(model)
-        return _call_openai_compatible("https://api.groq.com/openai/v1", api_key, model, system_prompt, user_message)
+        return _call_openai_compatible("https://api.groq.com/openai/v1", api_key, model, system_prompt, user_message, history=history)
 
     api_key = settings.openai_api_key or settings.llm_api_key
     if not api_key:
