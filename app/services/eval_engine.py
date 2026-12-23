@@ -171,6 +171,7 @@ def run_evaluation_cases(
     on_progress: Callable[[int, int, CaseResultData | None], None] | None = None,
     cached_results: dict[str, CaseResultData] | None = None,
     batch_size: int = 10,
+    prompt_content: str | None = None,
 ) -> list[CaseResultData]:
     """Run the evaluation for the supplied test cases in batches, reusing cached results when available."""
     cfg = _get_score_config(model_id, prompt_version_id)
@@ -200,6 +201,7 @@ def run_evaluation_cases(
             [(tc.id, tc.question) for tc in batch],
             model_id,
             prompt_version_id,
+            prompt_content=prompt_content,
         )
         verdicts_by_id = evaluate_batch_with_llm_judge(
             [

@@ -360,6 +360,7 @@ def execute_run(
             case_inputs,
             on_progress=_on_progress if job_id else None,
             cached_results=cached_results,
+            prompt_content=prompt.content,
         )
     except Exception as exc:
         msg = str(exc)

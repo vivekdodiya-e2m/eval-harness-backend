@@ -99,13 +99,16 @@ class BotReply:
     behavior: str
 
 
-def _build_system_prompt(prompt_version_id: str) -> str:
-    prompt_obj = next((p for p in PROMPT_VERSIONS if p["id"] == prompt_version_id), None)
-    base = (
-        prompt_obj["content"]
-        if prompt_obj
-        else "You are a helpful support assistant for Northbeam Digital."
-    )
+def _build_system_prompt(prompt_version_id: str, prompt_content: str | None = None) -> str:
+    if prompt_content:
+        base = prompt_content
+    else:
+        prompt_obj = next((p for p in PROMPT_VERSIONS if p["id"] == prompt_version_id), None)
+        base = (
+            prompt_obj["content"]
+            if prompt_obj
+            else "You are a helpful support assistant for Northbeam Digital."
+        )
     kb_lines = "\n".join(f"- {entry['topic']}: {entry['answer']}" for entry in FAQ_ENTRIES)
     return f"{base}\n\nNorthbeam Digital Knowledge Base:\n{kb_lines}"
 
@@ -115,6 +118,7 @@ def generate_chat_response(
     model_id: str,
     prompt_version_id: str,
     history: list[dict[str, str]] | None = None,
+    prompt_content: str | None = None,
 ) -> BotReply:
     """Chatbot response generator: calls external LLM when configured, else deterministic fallback."""
     _ = model_id
@@ -123,7 +127,7 @@ def generate_chat_response(
         return BotReply(text="Ask me anything about Northbeam Digital.", behavior="answer")
 
     is_groq_model = model_id.startswith(("qwen/", "openai/gpt-oss-", "meta-llama/"))
-    system_prompt = _build_system_prompt(prompt_version_id)
+    system_prompt = _build_system_prompt(prompt_version_id, prompt_content=prompt_content)
     if is_groq_model:
         llm_reply = generate_llm_reply(
             system_prompt=system_prompt, user_message=q, model=model_id, history=history
@@ -255,6 +259,7 @@ def generate_chat_responses_batch(
     items: list[tuple[str, str]],
     model_id: str,
     prompt_version_id: str,
+    prompt_content: str | None = None,
 ) -> dict[str, BotReply]:
     """Generate bot responses for a batch of (test_case_id, question) pairs in one LLM call.
 
@@ -263,12 +268,7 @@ def generate_chat_responses_batch(
     if not items:
         return {}
 
-    prompt_obj = next((p for p in PROMPT_VERSIONS if p["id"] == prompt_version_id), None)
-    base_system = (
-        prompt_obj["content"]
-        if prompt_obj
-        else "You are a helpful support assistant for Northbeam Digital."
-    )
+    base_system = _build_system_prompt(prompt_version_id, prompt_content=prompt_content)
     batch_system = (
         f"{base_system}\n\n"
         "You will receive a JSON array of customer questions, each with an 'id' and 'question'. "

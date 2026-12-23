@@ -62,7 +62,7 @@ def test_run_evaluation_cases_batches_by_10():
     ):
         from app.services.bot import BotReply
 
-        mock_bot_batch.side_effect = lambda items, m, p: {
+        mock_bot_batch.side_effect = lambda items, m, p, **kwargs: {
             tc_id: BotReply(text="Sample answer", behavior="answer") for tc_id, _ in items
         }
         results = run_evaluation_cases("gpt-4.1-mini", "v3", cases, batch_size=10)
