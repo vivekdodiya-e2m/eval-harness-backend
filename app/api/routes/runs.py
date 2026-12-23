@@ -365,9 +365,10 @@ def execute_run(
     except Exception as exc:
         msg = str(exc)
         if "429" in msg or "rate limit" in msg.lower():
+            detail = msg if "please wait" in msg.lower() else "Rate limit of external LLM API reached. Please wait 60s before trying again."
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Rate limit of external LLM API reached. Please wait a moment and try again.",
+                detail=detail,
             ) from exc
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,

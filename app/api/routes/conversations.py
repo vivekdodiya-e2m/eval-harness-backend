@@ -139,9 +139,10 @@ def send_message(
     except Exception as exc:
         msg = str(exc)
         if "429" in msg or "rate limit" in msg.lower():
+            detail = msg if "please wait" in msg.lower() else f"Rate limit reached for model '{model_id}'. Please wait 60s before trying again."
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=f"Rate limit reached for model '{model_id}'. Please wait a moment and try again.",
+                detail=detail,
             ) from exc
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,

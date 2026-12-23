@@ -9,6 +9,31 @@ _USAGE_LOCK = threading.Lock()
 _API_CALL_TIMESTAMPS: dict[str, list[float]] = {}
 _KEY_LOCK = threading.Lock()
 _KEY_INDEX: dict[str, int] = {}
+_RATE_LIMIT_UNTIL: dict[str, float] = {}
+
+
+class RateLimitCooldownError(RuntimeError):
+    def __init__(self, model: str, wait_seconds: int) -> None:
+        self.model = model
+        self.wait_seconds = max(1, wait_seconds)
+        super().__init__(
+            f"Rate limit reached for model '{model}'. Please wait {self.wait_seconds}s before trying again."
+        )
+
+
+def _check_cooldown(model: str) -> None:
+    now = time.time()
+    with _KEY_LOCK:
+        until = _RATE_LIMIT_UNTIL.get(model, 0.0)
+    if until > now:
+        raise RateLimitCooldownError(model, int(until - now) + 1)
+
+
+def _set_cooldown(model: str, wait_seconds: float) -> int:
+    secs = max(5, int(wait_seconds))
+    with _KEY_LOCK:
+        _RATE_LIMIT_UNTIL[model] = time.time() + secs
+    return secs
 
 
 def get_api_key_pool(primary_key: str | None, env_prefix: str) -> list[str]:
@@ -93,17 +118,21 @@ def _call_openai_compatible(
                 "Content-Type": "application/json",
             }
             response = client.post(url, headers=headers, json=payload)
-            if response.status_code == 429 and attempt < max_attempts - 1:
-                if len(keys) > 1:
-                    _advance_index(pool_name, key_idx + 1, len(keys))
+            if response.status_code == 429:
+                retry_after = float(response.headers.get("retry-after", 60))
+                if attempt < max_attempts - 1:
+                    if len(keys) > 1:
+                        _advance_index(pool_name, key_idx + 1, len(keys))
+                        continue
+                    time.sleep(min(retry_after, 20.0))
                     continue
-                retry_after = float(response.headers.get("retry-after", 5 * (attempt + 1)))
-                time.sleep(min(retry_after, 20.0))
-                continue
+                secs = _set_cooldown(model, retry_after)
+                raise RateLimitCooldownError(model, secs)
             response.raise_for_status()
             data = response.json()
             return data["choices"][0]["message"]["content"]
-    raise RuntimeError("Rate limit exceeded after rotating all configured API keys")
+    secs = _set_cooldown(model, 60)
+    raise RateLimitCooldownError(model, secs)
 
 
 def _call_anthropic(
@@ -146,6 +175,7 @@ def generate_llm_reply(
     - gpt-*    -> OpenAI Chat Completions API (OPENAI_API_KEY or LLM_API_KEY)
     Returns None when no matching API key is configured.
     """
+    _check_cooldown(model)
     settings = get_settings()
 
     if model.startswith("claude-"):
