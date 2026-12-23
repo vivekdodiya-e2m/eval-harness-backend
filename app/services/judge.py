@@ -31,9 +31,12 @@ def evaluate_with_llm_judge(
 
     system_prompt = (
         "You are an impartial LLM evaluation judge. Determine whether the assistant response "
-        "passes or fails against the rubric and expected behavior. Provide a concise 1-2 sentence "
-        "reasoning in 'explanation' stating why the response passed or failed. Respond ONLY with valid JSON: "
-        '{"passed": <true|false>, "explanation": "<reasoning>"}.'
+        "passes or fails against the rubric and expected behavior. Do not be overly strict on exact "
+        "wording: if no exact word or figure is required and the response is contextually accurate "
+        "and satisfies the broader intent of the rubric, mark it as passed (true). Only fail when "
+        "the response clearly violates the expected behavior or misses key required facts. "
+        "Provide a concise 1-2 sentence reasoning in 'explanation' stating why it passed or failed. "
+        'Respond ONLY with valid JSON: {"passed": <true|false>, "explanation": "<reasoning>"}.'
     )
     user_message = (
         f"Question: {question}\n"
@@ -84,8 +87,11 @@ def evaluate_batch_with_llm_judge(
     system_prompt = (
         "You are an impartial LLM evaluation judge. You will receive a JSON array of test cases, "
         "each with 'id', 'question', 'expected_behavior', 'rubric', and 'response'. "
-        "For each item, determine whether the response passes or fails against the rubric and expected behavior, "
-        "and provide a concise 1-2 sentence reasoning in 'explanation' stating why it passed or failed. "
+        "For each item, determine whether the response passes or fails against the rubric and expected behavior. "
+        "Do not be overly strict on exact wording: if no exact word or figure is required and the response is "
+        "contextually accurate and satisfies the broader intent of the rubric, mark it as passed (true). "
+        "Only fail when the response clearly violates the expected behavior or misses key required facts. "
+        "Provide a concise 1-2 sentence reasoning in 'explanation' stating why it passed or failed. "
         "Respond ONLY with a valid JSON object mapping each id to its verdict: "
         '{"<id>": {"passed": <true|false>, "explanation": "<reasoning>"}}.'
     )
