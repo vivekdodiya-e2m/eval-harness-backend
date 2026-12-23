@@ -23,6 +23,7 @@ from app.schemas.common import (
     RunSummaryOut,
 )
 from app.services.eval_engine import (
+    CaseResultData,
     TestCaseInput,
     build_run_summary,
     run_evaluation_cases,
