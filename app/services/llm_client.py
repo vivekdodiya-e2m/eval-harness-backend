@@ -120,12 +120,6 @@ def _call_openai_compatible(
             response = client.post(url, headers=headers, json=payload)
             if response.status_code == 429:
                 retry_after = float(response.headers.get("retry-after", 60))
-                if attempt < max_attempts - 1:
-                    if len(keys) > 1:
-                        _advance_index(pool_name, key_idx + 1, len(keys))
-                        continue
-                    time.sleep(min(retry_after, 20.0))
-                    continue
                 secs = _set_cooldown(model, retry_after)
                 raise RateLimitCooldownError(model, secs)
             response.raise_for_status()
