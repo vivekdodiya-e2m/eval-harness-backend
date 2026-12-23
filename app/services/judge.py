@@ -30,10 +30,10 @@ def evaluate_with_llm_judge(
         return None
 
     system_prompt = (
-        "You are an impartial LLM evaluation judge. Score the assistant response from 0 to 100 "
-        "against the rubric and expected behavior. Provide a concise 1-2 sentence reasoning in "
-        "'explanation' stating why the response passed or failed. Respond ONLY with valid JSON: "
-        '{"score": <int 0-100>, "explanation": "<reasoning>"}.'
+        "You are an impartial LLM evaluation judge. Determine whether the assistant response "
+        "passes or fails against the rubric and expected behavior. Provide a concise 1-2 sentence "
+        "reasoning in 'explanation' stating why the response passed or failed. Respond ONLY with valid JSON: "
+        '{"passed": <true|false>, "explanation": "<reasoning>"}.'
     )
     user_message = (
         f"Question: {question}\n"
@@ -48,10 +48,15 @@ def evaluate_with_llm_judge(
     else:
         raw = _call_openai_compatible(settings.judge_base_url, api_key, model, system_prompt, user_message)
 
-    data = json.loads(raw.strip())
-    score = max(0, min(100, int(data["score"])))
+    data = json.loads(_strip_json_fences(raw))
+    if "passed" in data:
+        passed = bool(data["passed"])
+        score = 100 if passed else 0
+    else:
+        score = max(0, min(100, int(data["score"])))
+        passed = score >= pass_threshold
     explanation = str(data.get("explanation", "Scored by Judge LLM."))
-    return JudgeVerdict(score=score, passed=score >= pass_threshold, explanation=explanation)
+    return JudgeVerdict(score=score, passed=passed, explanation=explanation)
 
 
 def _strip_json_fences(raw: str) -> str:
@@ -79,10 +84,10 @@ def evaluate_batch_with_llm_judge(
     system_prompt = (
         "You are an impartial LLM evaluation judge. You will receive a JSON array of test cases, "
         "each with 'id', 'question', 'expected_behavior', 'rubric', and 'response'. "
-        "For each item, score the response from 0 to 100 against the rubric and expected behavior, "
+        "For each item, determine whether the response passes or fails against the rubric and expected behavior, "
         "and provide a concise 1-2 sentence reasoning in 'explanation' stating why it passed or failed. "
         "Respond ONLY with a valid JSON object mapping each id to its verdict: "
-        '{"<id>": {"score": <int 0-100>, "explanation": "<reasoning>"}}.'
+        '{"<id>": {"passed": <true|false>, "explanation": "<reasoning>"}}.'
     )
     user_message = json.dumps(items, ensure_ascii=False)
 
@@ -100,12 +105,17 @@ def evaluate_batch_with_llm_judge(
             for item in items:
                 tc_id = item["id"]
                 entry = parsed.get(tc_id)
-                if isinstance(entry, dict) and "score" in entry:
-                    score = max(0, min(100, int(entry["score"])))
+                if isinstance(entry, dict) and ("passed" in entry or "score" in entry):
+                    if "passed" in entry:
+                        passed = bool(entry["passed"])
+                        score = 100 if passed else 0
+                    else:
+                        score = max(0, min(100, int(entry["score"])))
+                        passed = score >= pass_threshold
                     explanation = str(entry.get("explanation", "Scored by Judge LLM."))
                     verdicts[tc_id] = JudgeVerdict(
                         score=score,
-                        passed=score >= pass_threshold,
+                        passed=passed,
                         explanation=explanation,
                     )
     except Exception:

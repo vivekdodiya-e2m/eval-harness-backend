@@ -32,13 +32,13 @@ def test_evaluate_batch_with_llm_judge_returns_reasoning(monkeypatch):
     ]
     with patch(
         "app.services.judge._call_openai_compatible",
-        return_value='{"TC-1": {"score": 95, "explanation": "Correctly stated the exact support hours."}}',
+        return_value='{"TC-1": {"passed": true, "explanation": "Correctly stated the exact support hours."}}',
     ):
         verdicts = evaluate_batch_with_llm_judge(items)
 
     assert "TC-1" in verdicts
     assert verdicts["TC-1"].passed is True
-    assert verdicts["TC-1"].score == 95
+    assert verdicts["TC-1"].score == 100
     assert "Correctly stated" in verdicts["TC-1"].explanation
     get_settings.cache_clear()
 
