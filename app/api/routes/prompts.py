@@ -107,3 +107,23 @@ def list_prompt_runs(prompt_id: str, db: Session = Depends(get_db)) -> list[Eval
             .order_by(desc(EvaluationRun.timestamp), desc(EvaluationRun.id))
         )
     )
+
+
+@router.delete("/{prompt_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_prompt(prompt_id: str, db: Session = Depends(get_db)) -> None:
+    prompt = db.get(PromptVersion, prompt_id)
+    if prompt is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Prompt version '{prompt_id}' not found",
+        )
+    used_in_run = db.scalar(
+        select(EvaluationRun.id).where(EvaluationRun.prompt_version_id == prompt_id).limit(1)
+    )
+    if used_in_run is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot delete prompt version '{prompt_id}' because it is used by existing evaluation runs.",
+        )
+    db.delete(prompt)
+    db.commit()
