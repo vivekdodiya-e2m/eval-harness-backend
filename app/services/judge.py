@@ -3,7 +3,12 @@ import re
 from dataclasses import dataclass
 
 from app.core.config import get_settings
-from app.services.llm_client import _call_anthropic, _call_openai_compatible, get_api_key_pool
+from app.services.llm_client import (
+    RateLimitCooldownError,
+    _call_anthropic,
+    _call_openai_compatible,
+    get_api_key_pool,
+)
 
 
 @dataclass(frozen=True)
@@ -130,6 +135,8 @@ def evaluate_batch_with_llm_judge(
                         passed=passed,
                         explanation=explanation,
                     )
+    except RateLimitCooldownError:
+        raise
     except Exception:
         pass
 
@@ -146,6 +153,8 @@ def evaluate_batch_with_llm_judge(
                 )
                 if single is not None:
                     verdicts[tc_id] = single
+            except RateLimitCooldownError:
+                raise
             except Exception:
                 pass
 

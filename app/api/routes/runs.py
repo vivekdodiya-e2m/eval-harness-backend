@@ -1,3 +1,5 @@
+import math
+import time as time_mod
 from datetime import date, datetime, time, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -29,7 +31,11 @@ from app.services.eval_engine import (
     run_evaluation_cases,
 )
 
-from app.services.llm_client import get_api_call_stats
+from app.services.llm_client import (
+    get_api_call_stats,
+    get_rate_limit_status,
+    rate_limit_listener,
+)
 
 router = APIRouter(prefix="/runs", tags=["runs"])
 _RUN_PROGRESS: dict[str, dict[str, object]] = {}
@@ -40,12 +46,29 @@ def get_api_usage() -> dict[str, dict[str, int]]:
     return get_api_call_stats()
 
 
+@router.get("/rate-limit-status")
+def get_active_rate_limits() -> dict[str, dict[str, object]]:
+    return get_rate_limit_status()
+
+
 @router.get("/progress/{job_id}")
 def get_run_progress(job_id: str) -> dict[str, object]:
-    return _RUN_PROGRESS.get(
-        job_id,
-        {"completed": 0, "total": 0, "remaining": 0, "status": "pending", "cases": []},
-    )
+    entry = _RUN_PROGRESS.get(job_id)
+    if entry is None:
+        return {"completed": 0, "total": 0, "remaining": 0, "status": "pending", "cases": []}
+    result = dict(entry)
+    until = result.get("rateLimitUntil")
+    if isinstance(until, (int, float)) and until > 0:
+        remaining_wait = math.ceil(until - time_mod.time())
+        if remaining_wait > 0:
+            result["status"] = "waiting_rate_limit"
+            result["rateLimitWaitSeconds"] = remaining_wait
+        else:
+            result["status"] = "running" if result.get("status") == "waiting_rate_limit" else result.get("status", "running")
+            result["rateLimitWaitSeconds"] = 0
+            result.pop("rateLimitUntil", None)
+            result.pop("rateLimitMessage", None)
+    return result
 
 
 def _generate_run_id(db: Session, now: datetime) -> str:
@@ -353,16 +376,45 @@ def execute_run(
             "cases": cases_list,
         }
 
-    try:
-        case_results = run_evaluation_cases(
-            model.id,
-            prompt.id,
-            case_inputs,
-            on_progress=_on_progress if job_id else None,
-            cached_results=cached_results,
-            prompt_content=prompt.content,
+    def _on_rate_limit_wait(wait_model: str, wait_seconds: int, message: str) -> None:
+        if not job_id:
+            return
+        current = dict(
+            _RUN_PROGRESS.get(
+                job_id,
+                {"completed": 0, "total": len(case_inputs), "remaining": len(case_inputs), "cases": []},
+            )
         )
+        if wait_seconds > 0:
+            current["status"] = "waiting_rate_limit"
+            current["rateLimitWaitSeconds"] = wait_seconds
+            current["rateLimitUntil"] = time_mod.time() + wait_seconds
+            current["rateLimitModel"] = wait_model
+            current["rateLimitMessage"] = message
+        else:
+            current["status"] = "running"
+            current["rateLimitWaitSeconds"] = 0
+            current.pop("rateLimitUntil", None)
+            current.pop("rateLimitModel", None)
+            current.pop("rateLimitMessage", None)
+        _RUN_PROGRESS[job_id] = current
+
+    try:
+        with rate_limit_listener(_on_rate_limit_wait if job_id else None):
+            case_results = run_evaluation_cases(
+                model.id,
+                prompt.id,
+                case_inputs,
+                on_progress=_on_progress if job_id else None,
+                cached_results=cached_results,
+                prompt_content=prompt.content,
+            )
     except Exception as exc:
+        if job_id and job_id in _RUN_PROGRESS:
+            failed_entry = dict(_RUN_PROGRESS[job_id])
+            failed_entry["status"] = "failed"
+            failed_entry.pop("rateLimitUntil", None)
+            _RUN_PROGRESS[job_id] = failed_entry
         msg = str(exc)
         if "429" in msg or "rate limit" in msg.lower():
             detail = msg if "please wait" in msg.lower() else "Rate limit of external LLM API reached. Please wait 60s before trying again."
@@ -374,6 +426,17 @@ def execute_run(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"External LLM API error: {msg}",
         ) from exc
+    if job_id:
+        done_entry = dict(_RUN_PROGRESS.get(job_id, {"cases": []}))
+        done_entry["completed"] = len(case_results)
+        done_entry["total"] = len(case_results)
+        done_entry["remaining"] = 0
+        done_entry["status"] = "completed"
+        done_entry["rateLimitWaitSeconds"] = 0
+        done_entry.pop("rateLimitUntil", None)
+        done_entry.pop("rateLimitModel", None)
+        done_entry.pop("rateLimitMessage", None)
+        _RUN_PROGRESS[job_id] = done_entry
     summary = build_run_summary(
         run_id=run_id,
         timestamp=now,

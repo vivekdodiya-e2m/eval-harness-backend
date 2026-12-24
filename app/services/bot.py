@@ -3,7 +3,7 @@ import json
 import re
 
 from app.data.configs import PROMPT_VERSIONS
-from app.services.llm_client import generate_llm_reply
+from app.services.llm_client import RateLimitCooldownError, generate_llm_reply
 from app.data.agency import (
     AGENCY_INTRO,
     FAQ_ENTRIES,
@@ -293,11 +293,15 @@ def generate_chat_responses_batch(
                 for tc_id, _ in items:
                     if tc_id in parsed and isinstance(parsed[tc_id], str) and parsed[tc_id].strip():
                         replies[tc_id] = BotReply(text=parsed[tc_id].strip(), behavior="answer")
+    except RateLimitCooldownError:
+        raise
     except Exception:
         pass
 
     for tc_id, question in items:
         if tc_id not in replies:
-            replies[tc_id] = generate_chat_response(question, model_id, prompt_version_id)
+            replies[tc_id] = generate_chat_response(
+                question, model_id, prompt_version_id, prompt_content=prompt_content
+            )
 
     return replies
